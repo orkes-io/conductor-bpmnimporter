@@ -1,0 +1,39 @@
+name: Build & Deploy to GH Packages
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: '0' # will fetch the entire history
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+          cache: "gradle"
+
+      - name: Extract version from Gradle
+        run: |
+          VERSION=$(./gradlew properties --no-daemon | grep '^version:' | awk '{print $2}')
+          echo "VERSION_TAG=$VERSION" >> $GITHUB_ENV
+        shell: bash
+
+      - name: Set Up Gradle
+        uses: gradle/gradle-build-action@v2
+
+      - name: Build with Gradle
+        run: |
+          ./gradlew clean build
+
+      - name: Publish BPMN Package
+        run: ./gradlew publish -Pversion=${{ env.VERSION_TAG }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

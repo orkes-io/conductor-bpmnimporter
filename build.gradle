@@ -1,0 +1,119 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.3.7'
+    id 'io.spring.dependency-management' version '1.1.7'
+    id 'maven-publish'
+    id 'com.diffplug.spotless' version '7.0.2'
+    id("org.shipkit.shipkit-auto-version") version "2.1.2"
+}
+
+group = 'io.orkes.conductor'
+
+spotless {
+    java {
+        // Apply Google Java Format
+        googleJavaFormat()
+        // Organize imports and remove unused imports
+        importOrder('java', 'javax', 'org', 'com')
+        removeUnusedImports() // Optional: Automatically remove unused imports
+        // Optionally clean up classes with additional configurations if needed
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(23)
+    }
+}
+
+compileJava {
+    sourceCompatibility = 21
+    targetCompatibility = 21
+}
+
+bootJar {
+    enabled = false
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+repositories {
+    mavenLocal()
+    maven {
+        name = "GitHubPackages"
+        url = uri("https://maven.pkg.github.com/orkes-io/*")
+        credentials {
+            username = project.findProperty("gpr.user") ?: System.getenv("GITHUB_ACTOR")
+            password = project.findProperty("gpr.key") ?: System.getenv("GITHUB_TOKEN")
+        }
+    }
+    mavenCentral()
+
+}
+
+ext{
+    versions = [
+            revConductor            : '3.21.11',
+            revConductorClient      : '2.1.6',
+            revSpock                : '2.4-M1-groovy-4.0',
+            revSpringDoc            : '2.5.0'
+    ]
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+
+    implementation "org.conductoross:conductor-common:${versions.revConductor}"
+    implementation "org.conductoross:conductor-client:${versions.revConductor}"
+
+    testImplementation "org.spockframework:spock-core:${versions.revSpock}"
+    testImplementation "org.spockframework:spock-spring:${versions.revSpock}"
+
+    implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${versions.revSpringDoc}"
+    implementation "io.swagger.core.v3:swagger-annotations:2.2.16"
+    // Camunda BPMN Model
+    implementation 'org.camunda.bpm.model:camunda-bpmn-model:7.18.0'
+
+    // Lombok (compile-only dependency; annotation processor is also configured)
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+
+    implementation 'org.json:json:20250107'
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java  // This indicates to publish the JAR built by the 'java' plugin.
+
+            groupId = project.group
+            artifactId = project.name
+            version = project.version
+        }
+    }
+
+    repositories {
+        mavenLocal()
+        maven {
+            name = "GitHubPackages"
+            url = uri("https://maven.pkg.github.com/orkes-io/conductor-bpmnimporter") // Make sure to fix the URL
+            credentials {
+                username = System.getenv("GITHUB_ACTOR")
+                password = System.getenv("GITHUB_TOKEN")
+            }
+        }
+    }
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
