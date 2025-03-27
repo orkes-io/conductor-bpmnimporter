@@ -20,14 +20,14 @@ jobs:
           java-version: "21"
           cache: "gradle"
 
+      - name: Set Up Gradle
+        uses: gradle/actions/setup-gradle@v3
+
       - name: Extract version from Gradle
         run: |
           VERSION=$(./gradlew properties --no-daemon | grep '^version:' | awk '{print $2}')
           echo "VERSION_TAG=$VERSION" >> $GITHUB_ENV
         shell: bash
-
-      - name: Set Up Gradle
-        uses: gradle/gradle-build-action@v2
 
       - name: Build with Gradle
         run: |
