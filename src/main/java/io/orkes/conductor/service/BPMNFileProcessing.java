@@ -30,7 +30,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -48,7 +47,6 @@ import io.orkes.conductor.model.BPMNError;
 import io.orkes.conductor.model.GatewaysDTO;
 import io.orkes.conductor.task.*;
 
-@Service
 public class BPMNFileProcessing {
   private String timeZone = "05:30";
   public static final String EVENT_DEFINITION = "EventDefinition";
@@ -60,7 +58,7 @@ public class BPMNFileProcessing {
   public static final String UNSUPPORTED_TASK_TO_GATEWAY =
       "UnSupported Task attached to an event based gateway";
 
-  static Logger logger = LoggerFactory.getLogger(BPMNFileProcessing.class);
+  private static final Logger logger = LoggerFactory.getLogger(BPMNFileProcessing.class);
 
   public BPMNFileProcessing() {}
 
