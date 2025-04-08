@@ -21,7 +21,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -38,7 +37,6 @@ import io.orkes.conductor.model.BPMNError;
 import io.orkes.conductor.model.GatewaysDTO;
 import io.orkes.conductor.task.*;
 
-@Service
 public class SubProcessService {
 
   static Logger logger = LoggerFactory.getLogger(SubProcessService.class);
