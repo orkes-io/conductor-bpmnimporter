@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class TaskDetails {
-  private String name;
-  private String type;
+    private String name;
+    private String type;
+
 }

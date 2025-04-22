@@ -10,7 +10,7 @@ import lombok.ToString;
 @NoArgsConstructor
 @ToString
 public class BPMNError {
-  private String id;
-  private String name;
-  private String errorCode;
+    private String id;
+    private String name;
+    private String errorCode;
 }

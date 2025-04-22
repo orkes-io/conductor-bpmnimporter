@@ -1,9 +1,10 @@
 package io.orkes.conductor.handler;
 
-import java.util.Map;
-
 import org.json.JSONObject;
 
+import java.util.Map;
+
 public interface TaskHandler {
-  JSONObject createTask(String taskReferenceName, Map<String, Object> taskDetails);
+    JSONObject createTask(String taskReferenceName, Map<String, Object> taskDetails);
+
 }
