@@ -2086,7 +2086,7 @@ public class BPMNFileProcessing {
         source.addOutgoingElement(target);
       } else {
         if (source.getType() != null && gateways.contains(source.getType())) {
-          BPMNElement bp = target.getOutgoingElements().getFirst();
+          BPMNElement bp = target.getOutgoingElements().get(0);
           target.setTargetElementDoWhile(new WeakReference<>(bp));
           target.setOutgoingElements(new ArrayList<>());
           source.addOutgoingElement(target);

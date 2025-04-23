@@ -25,6 +25,9 @@ hs_err_pid*
 /.idea
 /.gradle
 
+# jenv
+.java-version
+
 # To have customized local environments
 # e.g. application-local-viren.yml or application-local-vasiliy.properties
 
