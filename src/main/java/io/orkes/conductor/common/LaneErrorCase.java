@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class LaneErrorCase {
-    private int startEventCount;
-    private int laneCount;
-    private int laneSetCount;
+  private int startEventCount;
+  private int laneCount;
+  private int laneSetCount;
 }

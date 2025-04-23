@@ -1,12 +1,13 @@
 package io.orkes.conductor.model;
 
-import lombok.Data;
+import java.util.List;
+
 import org.json.JSONArray;
 
-import java.util.List;
+import lombok.Data;
 
 @Data
 public class CreateJSONElement {
-    private JSONArray jsonArray;
-    private List<String> errorFromCreateJSONElements;
+  private JSONArray jsonArray;
+  private List<String> errorFromCreateJSONElements;
 }
