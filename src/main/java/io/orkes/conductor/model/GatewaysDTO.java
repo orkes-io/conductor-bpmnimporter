@@ -1,5 +1,7 @@
 package io.orkes.conductor.model;
 
+import java.util.List;
+
 import org.json.JSONArray;
 
 import lombok.AllArgsConstructor;
@@ -15,4 +17,5 @@ public class GatewaysDTO {
   private String lastRef;
   private String lastGatewayId;
   private BPMNElement lastGatewayElement;
+  private List<String> errorCases;
 }

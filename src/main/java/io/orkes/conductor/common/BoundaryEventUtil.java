@@ -1,14 +1,14 @@
 package io.orkes.conductor.common;
 
-import static io.orkes.conductor.task.BoundaryTask.createTimerBoundaryNonInterruptingEvent;
-import static io.orkes.conductor.task.EmptyEventTask.createEmptyEventTask;
-import static io.orkes.conductor.task.Task.createWaitTaskWithInputParameter;
-import static io.orkes.conductor.task.Task.createWaitTaskWithOptional;
-
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.*;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
@@ -29,10 +29,13 @@ import io.orkes.conductor.model.BPMNElement;
 import io.orkes.conductor.model.BPMNError;
 import io.orkes.conductor.model.GatewaysDTO;
 import io.orkes.conductor.service.SubProcessService;
+import io.orkes.conductor.task.BoundaryTask;
+import io.orkes.conductor.task.EmptyEventTask;
 import io.orkes.conductor.task.Fork;
 import io.orkes.conductor.task.IntermediateThrowEvent;
 import io.orkes.conductor.task.Join;
 import io.orkes.conductor.task.SwitchCase;
+import io.orkes.conductor.task.Task;
 
 public class BoundaryEventUtil {
   static Logger logger = LoggerFactory.getLogger(BoundaryEventUtil.class);
@@ -260,21 +263,18 @@ public class BoundaryEventUtil {
         switch (timerChildTagName) {
           case "timeDuration":
             String timeDurationValue = timerChildElement.getTextContent();
-            Duration duration = Duration.parse(timeDurationValue); // Parse ISO 8601 duration
-            return String.valueOf(duration.getSeconds());
-
-          case "timeDate":
-            String timeDateValue = timerChildElement.getTextContent();
-            Instant targetTime = Instant.parse(timeDateValue); // Parse absolute date-time
-            Instant now = Instant.now();
-            return String.valueOf(Duration.between(now, targetTime).getSeconds());
-
-          case "timeCycle":
-            String timeCycleValue = timerChildElement.getTextContent();
-            String[] parts = timeCycleValue.split("/");
-            int repeatCount = Integer.parseInt(parts[0].substring(1));
-            Duration cycleDuration = Duration.parse(parts[1]);
-            return String.valueOf(repeatCount * cycleDuration.getSeconds());
+            if (timeDurationValue.isEmpty()) {
+              return null;
+            }
+            //                        Duration duration = Duration.parse(timeDurationValue); //
+            // Parse ISO 8601 duration
+            //                        return String.valueOf(duration.getSeconds());
+            try {
+              Duration duration = Duration.parse(timeDurationValue); // Parse ISO 8601 duration
+              return String.valueOf(duration.getSeconds()); // Return duration in seconds
+            } catch (DateTimeParseException e) {
+              return "invalid"; // Handle invalid format gracefully
+            }
 
           default:
             logger.error("Unknown Timer Event Definition: {}", timerChildTagName);
@@ -379,9 +379,10 @@ public class BoundaryEventUtil {
         jsonArray.put(joinJsonObject);
       }
       if ("messageEventDefinition".equals(outgoing.getSubType()) && outgoing.isInterruptingFlag()) {
-        JSONObject messageEventDefinitionEventTask = createEmptyEventTask(element.getId());
+        JSONObject messageEventDefinitionEventTask =
+            EmptyEventTask.createEmptyEventTask(element.getId());
         JSONObject messageEventDefinitionWaitTask =
-            createWaitTaskWithInputParameter(element.getId());
+            Task.createWaitTaskWithInputParameter(element.getId());
         JSONObject messageEventDefinition =
             createMessageEventDefinition(element, addedElementChecking, folderPath, messageFlows);
         jsonArray.put(messageEventDefinitionEventTask);
@@ -446,7 +447,7 @@ public class BoundaryEventUtil {
         elementDemo.setId(BOUNDARY);
         listMap.put(BOUNDARY, List.of(elementDemo));
         JSONObject timerWaitTask =
-            createTimerBoundaryNonInterruptingEvent(
+            BoundaryTask.createTimerBoundaryNonInterruptingEvent(
                 outgoing.getId(),
                 outgoing.getName(),
                 outgoing.getScript(),
@@ -692,6 +693,26 @@ public class BoundaryEventUtil {
                 messageFlows,
                 false);
         parallelTasks.put(gatewaysDTO.getJsonArray());
+      } else if ("message".equals(outgoing.getSubType())) {
+        if ("intermediateThrowEvent".equals(outgoing.getType())) {
+          Map<String, List<BPMNElement>> listMap = new HashMap<>();
+          BPMNElement elementDemo = new BPMNElement();
+          elementDemo.setId(BOUNDARY);
+          listMap.put(BOUNDARY, List.of(elementDemo));
+          GatewaysDTO gatewaysDTO =
+              SubProcessService.countTasksInPath(
+                  outgoing, addedElementChecking, folderPath, false, listMap, messageFlows, false);
+          parallelTasks.put(gatewaysDTO.getJsonArray());
+        } else if ("intermediateCatchEvent".equals(outgoing.getType())) {
+          Map<String, List<BPMNElement>> listMap = new HashMap<>();
+          BPMNElement elementDemo = new BPMNElement();
+          elementDemo.setId(BOUNDARY);
+          listMap.put(BOUNDARY, List.of(elementDemo));
+          GatewaysDTO gatewaysDTO =
+              SubProcessService.countTasksInPath(
+                  outgoing, addedElementChecking, folderPath, false, listMap, messageFlows, false);
+          parallelTasks.put(gatewaysDTO.getJsonArray());
+        }
       }
     }
     forkJsonObject.put("forkTasks", parallelTasks);
@@ -766,6 +787,39 @@ public class BoundaryEventUtil {
                 messageFlows,
                 false);
         parallelTasks.put(gatewaysDTO.getJsonArray());
+      } else if ("message".equals(outgoing.getSubType())) {
+        JSONArray switchArray = new JSONArray();
+        if ("intermediateThrowEvent".equals(outgoing.getType())) {
+          switchArray.put(IntermediateThrowEvent.getIntermediateThrowEvent(outgoing));
+          addedElementChecking.add(outgoing.getId());
+          for (BPMNElement bpInter : outgoing.getOutgoingElements()) {
+            GatewaysDTO gatewaysDTO =
+                SubProcessService.countTasksInPath(
+                    bpInter,
+                    addedElementChecking,
+                    folderPath,
+                    false,
+                    Collections.emptyMap(),
+                    messageFlows,
+                    false);
+            switchCaseJsonObject1
+                .getJSONObject(DECISION_CASES)
+                .put("cond", gatewaysDTO.getJsonArray());
+            switchArray.put(switchCaseJsonObject1);
+          }
+          parallelTasks.put(switchArray);
+        } else if ("intermediateCatchEvent".equals(outgoing.getType())) {
+          GatewaysDTO gatewaysDTO =
+              SubProcessService.countTasksInPath(
+                  outgoing,
+                  addedElementChecking,
+                  folderPath,
+                  false,
+                  Collections.emptyMap(),
+                  messageFlows,
+                  false);
+          parallelTasks.put(gatewaysDTO.getJsonArray());
+        }
       }
     }
     forkJsonObject.put("forkTasks", parallelTasks);
@@ -820,8 +874,8 @@ public class BoundaryEventUtil {
       Set<String> messageFlows) {
     JSONObject forkJsonObject = Fork.createFork(element.getId(), element.getName());
     JSONArray parallelTasks = new JSONArray();
-    JSONObject eventTask = createEmptyEventTask(element.getId());
-    JSONObject waitTask = createWaitTaskWithOptional(element.getId());
+    JSONObject eventTask = EmptyEventTask.createEmptyEventTask(element.getId());
+    JSONObject waitTask = Task.createWaitTaskWithOptional(element.getId());
     String inputValue = "${wait_" + element.getId() + "_ref.status}";
     JSONObject switchCaseJsonObject1 =
         SwitchCase.createEventBaseGatewaySwitchCase(element.getId(), element.getName(), inputValue);
@@ -938,5 +992,18 @@ public class BoundaryEventUtil {
     forkJsonObject.put("forkTasks", parallelTasks);
 
     return forkJsonObject;
+  }
+
+  public static String collectTaskIds(BPMNElement element, Set<String> removeId) {
+    if (element == null) return null;
+
+    // Recursively traverse outgoing elements
+    if (element.getOutgoingElements() != null) {
+      for (BPMNElement child : element.getOutgoingElements()) {
+        collectTaskIds(child, removeId);
+        removeId.add(child.getId());
+      }
+    }
+    return null;
   }
 }

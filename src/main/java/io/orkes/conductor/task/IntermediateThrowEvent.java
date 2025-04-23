@@ -10,13 +10,10 @@ import io.orkes.conductor.model.BPMNElement;
 public class IntermediateThrowEvent {
   public static JSONObject getIntermediateThrowEvent(BPMNElement element) {
     return switch (element.getSubType()) {
-      case "error" -> createErrorIntermediateThrowEvent(element.getId(), element.getName());
       case "message" -> createMessageIntermediateThrowEvent(element.getId(), element.getName());
       case "escalation" ->
           createEscalationIntermediateThrowEvent(element.getId(), element.getName());
-      case "signal" ->
-          createSignalIntermediateThrowEvent(
-              element.getId(), element.getName(), element.getEventName());
+      case "signal" -> createSignalIntermediateThrowEvent(element.getId(), element.getName());
       case "link" -> createLinkIntermediateThrowEvent(element.getId(), element.getName());
       case "none" -> createNonIntermediateThrowEvent(element.getId(), element.getName());
       default -> createIntermediateThrowEvent(element.getId(), element.getName());
@@ -28,8 +25,12 @@ public class IntermediateThrowEvent {
         .put("name", "event " + name)
         .put("taskReferenceName", "event " + id + "_ref")
         .put("type", "EVENT")
-        .put("sink", "sqs:internal_event_name")
-        .put("inputParameters", new JSONObject());
+        .put("sink", "update with kafka value")
+        .put(
+            "inputParameters",
+            new JSONObject()
+                .put("_schema", "update with _schema value")
+                .put("update with key used inside schema", "${workflow.workflowId}"));
   }
 
   private static JSONObject createIntermediateThrowEvent(String id, String name) {
@@ -43,14 +44,17 @@ public class IntermediateThrowEvent {
         .put("type", "SIMPLE");
   }
 
-  private static JSONObject createSignalIntermediateThrowEvent(
-      String id, String name, String eventName) {
+  private static JSONObject createSignalIntermediateThrowEvent(String id, String name) {
     return new JSONObject()
-        .put("name", "event_" + name + "_" + eventName)
+        .put("name", "event_" + name)
         .put("taskReferenceName", "event_" + name + "_ref")
         .put("type", "EVENT")
-        .put("sink", "sqs:internal_event_name")
-        .put("inputParameters", new JSONObject());
+        .put("sink", "update with kafka value")
+        .put(
+            "inputParameters",
+            new JSONObject()
+                .put("_schema", "update with _schema value")
+                .put("update with key used inside schema", "${workflow.workflowId}"));
   }
 
   private static JSONObject createLinkIntermediateThrowEvent(String id, String name) {
@@ -62,16 +66,15 @@ public class IntermediateThrowEvent {
 
   private static JSONObject createMessageIntermediateThrowEvent(String id, String name) {
     return new JSONObject()
-        .put("name", name)
-        .put("taskReferenceName", id + "_ref")
-        .put("type", "WAIT");
-  }
-
-  private static JSONObject createErrorIntermediateThrowEvent(String id, String name) {
-    return new JSONObject()
-        .put("name", name)
-        .put("taskReferenceName", id + "_ref")
-        .put("type", "WAIT");
+        .put("name", "event_" + name)
+        .put("taskReferenceName", "event_" + name + "_ref")
+        .put("type", "EVENT")
+        .put("sink", "update with kafka value")
+        .put(
+            "inputParameters",
+            new JSONObject()
+                .put("_schema", "update with _schema value")
+                .put("update with key used inside schema", "${workflow.workflowId}"));
   }
 
   public static String getCompensationTaskName(Element intermediateThrowEvent) {

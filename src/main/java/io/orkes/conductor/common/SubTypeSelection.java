@@ -1,7 +1,6 @@
 package io.orkes.conductor.common;
 
 import java.time.Duration;
-import java.time.temporal.ChronoUnit;
 
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -77,43 +76,36 @@ public class SubTypeSelection {
             childElement.getTagName().contains(":")
                 ? childElement.getTagName().split(":")[1]
                 : childElement.getTagName();
+
         timeValue =
             switch (childTagName) {
               case "timerEventDefinition" -> timerEventProcessing(childElement);
               case "timeDate", "timeCycle" -> childElement.getTextContent();
               case "timeDuration" -> {
-                Duration duration = Duration.parse(childElement.getTextContent());
+                String content = childElement.getTextContent().trim();
+                if (content.isEmpty()) {
+                  yield null; // Return null for empty duration
+                }
 
-                // Extract days, hours, minutes, and seconds
+                Duration duration;
+                try {
+                  duration = Duration.parse(content);
+                } catch (Exception e) {
+
+                  yield null;
+                }
                 long days = duration.toDays();
-                long hours = duration.minus(days, ChronoUnit.DAYS).toHours();
-                long minutes =
-                    duration
-                        .minus(days, ChronoUnit.DAYS)
-                        .minus(hours, ChronoUnit.HOURS)
-                        .toMinutes();
+                long hours = duration.minusDays(days).toHours();
+                long minutes = duration.minusDays(days).minusHours(hours).toMinutes();
                 long seconds =
-                    duration
-                        .minus(days, ChronoUnit.DAYS)
-                        .minus(hours, ChronoUnit.HOURS)
-                        .minus(minutes, ChronoUnit.MINUTES)
-                        .getSeconds();
-
-                // Build the result string dynamically
+                    duration.minusDays(days).minusHours(hours).minusMinutes(minutes).getSeconds();
                 StringBuilder result = new StringBuilder();
-                if (days > 0) {
-                  result.append(days).append(" days ");
-                }
-                if (hours > 0) {
-                  result.append(hours).append(" hours ");
-                }
-                if (minutes > 0) {
-                  result.append(minutes).append(" minutes ");
-                }
-                if (seconds > 0) {
-                  result.append(seconds).append(" seconds");
-                }
-                yield result.toString();
+                if (days > 0) result.append(days).append(" days ");
+                if (hours > 0) result.append(hours).append(" hours ");
+                if (minutes > 0) result.append(minutes).append(" minutes ");
+                if (seconds > 0) result.append(seconds).append(" seconds");
+
+                yield result.toString().trim();
               }
               default -> timeValue;
             };

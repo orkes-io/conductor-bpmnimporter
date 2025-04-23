@@ -21,9 +21,15 @@ public class EndEvent {
 
   public static JSONObject createMessageEndEvent(String id, String name) {
     return new JSONObject()
-        .put("name", name)
-        .put("taskReferenceName", id + "_ref")
-        .put("type", "SIMPLE");
+        .put("name", "event_" + name)
+        .put("taskReferenceName", "event_" + name + "_ref")
+        .put("type", "EVENT")
+        .put("sink", "update with kafka value")
+        .put(
+            "inputParameters",
+            new JSONObject()
+                .put("_schema", "update with _schema value")
+                .put("update with key used inside schema", "${workflow.workflowId}"));
   }
 
   public static JSONObject createEscalationEndEvent(String id, String name) {
@@ -41,8 +47,12 @@ public class EndEvent {
         .put("name", "event_" + name + "_" + eventName)
         .put("taskReferenceName", "event_" + name + "_ref")
         .put("type", "EVENT")
-        .put("sink", "sqs:internal_event_name")
-        .put("inputParameters", new JSONObject());
+        .put("sink", "update with kafka value")
+        .put(
+            "inputParameters",
+            new JSONObject()
+                .put("_schema", "update with _schema value")
+                .put("update with key used inside schema", "${workflow.workflowId}"));
   }
 
   public static JSONObject waitForSignalMessageToTrigger(String id, String name, String eventName) {

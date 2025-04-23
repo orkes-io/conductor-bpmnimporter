@@ -4,7 +4,6 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +13,6 @@ import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import io.orkes.conductor.exceptionhandle.exception.TimerException;
 import io.orkes.conductor.handler.TaskHandler;
 import io.orkes.conductor.handler.TaskHandlerFactory;
 import io.orkes.conductor.model.BPMNElement;
@@ -110,15 +108,7 @@ public class BoundaryTask {
 
     if (timerType.equals("timeDate")) {
       ZonedDateTime originalTime = null;
-      if (originalTimeStr == null) {
-        throw new TimerException("Time is not present for Timer boundary nonInterrupting");
-      }
-      try {
-        originalTime = ZonedDateTime.parse(originalTimeStr);
-      } catch (DateTimeParseException e) {
-        throw new TimerException("Time is not in the supported format (yyyy-MM-ddTHH:mm:ssZ)");
-      }
-
+      originalTime = ZonedDateTime.parse(originalTimeStr);
       ZoneId currentZone = ZoneId.systemDefault();
       ZonedDateTime convertedTime = originalTime.withZoneSameInstant(currentZone);
 

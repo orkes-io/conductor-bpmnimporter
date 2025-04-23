@@ -4,22 +4,15 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 
 import org.json.JSONObject;
-
-import io.orkes.conductor.exceptionhandle.exception.TimerException;
 
 public class StartEvent {
 
   public static JSONObject createTimerStartEvent(
       String id, String name, String originalTimeStr, String timeZone) {
     ZonedDateTime originalTime = null;
-    try {
-      originalTime = ZonedDateTime.parse(originalTimeStr);
-    } catch (DateTimeParseException e) {
-      throw new TimerException("Time is not in the supported format (yyyy-MM-ddTHH:mm:ssZ)");
-    }
+    originalTime = ZonedDateTime.parse(originalTimeStr);
 
     ZoneId currentZone = ZoneId.systemDefault();
     ZonedDateTime convertedTime = originalTime.withZoneSameInstant(currentZone);

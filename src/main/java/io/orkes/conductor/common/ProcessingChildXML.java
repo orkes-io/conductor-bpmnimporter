@@ -1,7 +1,6 @@
 package io.orkes.conductor.common;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;

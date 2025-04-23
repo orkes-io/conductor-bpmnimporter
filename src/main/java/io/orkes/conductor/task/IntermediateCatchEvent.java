@@ -5,14 +5,12 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.Collections;
 import java.util.Set;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import io.orkes.conductor.exceptionhandle.exception.TimerException;
 import io.orkes.conductor.model.BPMNElement;
 import io.orkes.conductor.model.GatewaysDTO;
 import io.orkes.conductor.service.SubProcessService;
@@ -28,9 +26,7 @@ public class IntermediateCatchEvent {
       case "message" -> createMessageIntermediateCatchEvent(element.getId(), element.getName());
       case "escalation" ->
           createEscalationIntermediateCatchEvent(element.getId(), element.getName());
-      case "signal" ->
-          createSignalIntermediateCatchEvent(
-              element.getId(), element.getName(), element.getEventName());
+      case "signal" -> createSignalIntermediateCatchEvent(element.getId(), element.getName());
       case "compensate" ->
           createCompensateIntermediateCatchEvent(element.getId(), element.getName());
       case "link" -> createLinkIntermediateCatchEvent(element.getId(), element.getName());
@@ -52,15 +48,7 @@ public class IntermediateCatchEvent {
 
     if (timerType.equals("timeDate")) {
       ZonedDateTime originalTime = null;
-      if (originalTimeStr == null) {
-        throw new TimerException("Time is not present for Timer IntermediateCatchEvent");
-      }
-      try {
-        originalTime = ZonedDateTime.parse(originalTimeStr);
-      } catch (DateTimeParseException e) {
-        throw new TimerException("Time is not in the supported format (yyyy-MM-ddTHH:mm:ssZ)");
-      }
-
+      originalTime = ZonedDateTime.parse(originalTimeStr);
       ZoneId currentZone = ZoneId.systemDefault();
       ZonedDateTime convertedTime = originalTime.withZoneSameInstant(currentZone);
 
@@ -108,10 +96,9 @@ public class IntermediateCatchEvent {
     return null;
   }
 
-  private static JSONObject createSignalIntermediateCatchEvent(
-      String id, String name, String eventName) {
+  private static JSONObject createSignalIntermediateCatchEvent(String id, String name) {
     return new JSONObject()
-        .put("name", name + "_" + eventName)
+        .put("name", name)
         .put("taskReferenceName", id + "_ref")
         .put("type", "WAIT")
         .put("inputParameters", new JSONObject());

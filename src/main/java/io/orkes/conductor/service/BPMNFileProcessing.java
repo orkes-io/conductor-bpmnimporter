@@ -1,12 +1,74 @@
 package io.orkes.conductor.service;
 
+import static io.orkes.conductor.common.BoundaryEventUtil.collectTaskIds;
+import static io.orkes.conductor.common.BoundaryEventUtil.createBoundaryEvent;
+import static io.orkes.conductor.common.BoundaryEventUtil.createTasDefinition;
+import static io.orkes.conductor.common.BoundaryEventUtil.findCompensationTaskDetails;
+import static io.orkes.conductor.common.BoundaryEventUtil.findErrorDetails;
+import static io.orkes.conductor.common.BoundaryEventUtil.findNextTasks;
+import static io.orkes.conductor.common.BoundaryEventUtil.findTaskByIncomingFlowId;
+import static io.orkes.conductor.common.BoundaryEventUtil.getNameByTaskReferenceName;
+import static io.orkes.conductor.common.BoundaryEventUtil.getOutgoingFlowId;
+import static io.orkes.conductor.common.BoundaryEventUtil.getTimeDuration;
+import static io.orkes.conductor.common.BpmnConstants.AUTO_GENERATED;
+import static io.orkes.conductor.common.BpmnConstants.CONDITION;
+import static io.orkes.conductor.common.BpmnConstants.CONDITION_BRANCH_MISSING_COMPLEX;
+import static io.orkes.conductor.common.BpmnConstants.CONDITION_BRANCH_MISSING_EXCLUSIVE;
+import static io.orkes.conductor.common.BpmnConstants.CONDITION_BRANCH_MISSING_INCLUSIVE;
+import static io.orkes.conductor.common.BpmnConstants.DATE_PATTERN;
+import static io.orkes.conductor.common.BpmnConstants.DECISION_CASES;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_EMPTY_BPMN;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_MULTIPLE_JOIN_CALL_ACTIVITY;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_MULTIPLE_JOIN_CALL_END_TASK;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_MULTIPLE_JOIN_CALL_SEND_TASK;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_MULTIPLE_JOIN_CALL_TRANSACTION;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_MULTIPLE_JOIN_INTERMEDIATE_CATCH;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_MULTIPLE_JOIN_INTERMEDIATE_THROW;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_MULTIPLE_JOIN_SCRIPT_TASK;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_MULTIPLE_JOIN_SERVICE_TASK;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_MULTIPLE_JOIN_SUB_PROCESS;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_MULTIPLE_JOIN_TASK;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_MULTIPLE_START;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_BOUNDARY_INTERMEDIATE_MISSING_TIME_AND_TYPE;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_BOUNDARY_INTERRUPTING_INVALID_TIME_FORMAT;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_BOUNDARY_INTERRUPTING_MISSING_TIME;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_BOUNDARY_INTERRUPTING_MISSING_TIME_AND_TYPE;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_BOUNDARY_INTERRUPTING_WRONG_TYPE;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_BOUNDARY_NON_INTERRUPTING_MISSING_TIME;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_BOUNDARY_NON_INTERRUPTING_MISSING_TIME_AND_TYPE;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_BOUNDARY_NON_INTERRUPTING_MISSING_TIME_DURATION;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_BOUNDARY_NON_INTERRUPTING_TIME_INVALID_FORMAT;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_INTERMEDIATE_CATCH_TIME_INVALID_FORMAT;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_INTERMEDIATE_CATCH_TIME_MISSING_TIME_DATE;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_INTERMEDIATE_CATCH_TIME_MISSING_TIME_DURATION;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_START;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_TIMER_START_INVALID_TIME;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_UNLINKED_CALL_ACTIVITY;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_UNLINKED_EVENT_BASED_GATEWAY;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_UNLINKED_EXCLUSIVE_GATEWAY;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_UNLINKED_INCLUSIVE_GATEWAY;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_UNLINKED_INTERMEDIATE_CATCH_EVENT;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_UNLINKED_INTERMEDIATE_THROW_EVENT;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_UNLINKED_PARALLEL_GATEWAY;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_UNLINKED_SCRIPT_TASK;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_UNLINKED_SEND_TASK;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_UNLINKED_SERVICE_TASK;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_UNLINKED_SUBPROCESS;
+import static io.orkes.conductor.common.BpmnConstants.ERROR_MESSAGE_UNLINKED_TRANSACTION;
+import static io.orkes.conductor.common.BpmnConstants.FORK_TASKS;
+import static io.orkes.conductor.common.BpmnConstants.INPUT_PARAMETERS;
+import static io.orkes.conductor.common.BpmnConstants.IS_FOR_COMPENSATION;
+import static io.orkes.conductor.common.BpmnConstants.SIGNAL;
+import static io.orkes.conductor.common.BpmnConstants.TASKS;
+import static io.orkes.conductor.common.BpmnConstants.TEN_SECONDS;
+import static io.orkes.conductor.common.BpmnConstants.TIME_DATE;
+import static io.orkes.conductor.common.BpmnConstants.TIME_DURATION;
+import static io.orkes.conductor.common.HelperUtil.containsElementReference;
+import static io.orkes.conductor.common.HelperUtil.getScriptFromScriptTask;
 import static io.orkes.conductor.common.MultiInstanceUtil.createDynamicTasksJson;
 import static io.orkes.conductor.common.MultiInstanceUtil.getInputCollection;
 import static io.orkes.conductor.common.SubTypeSelection.timerEventProcessing;
 import static io.orkes.conductor.common.SubTypeSelection.timerEventTypeProcessing;
-import static io.orkes.conductor.task.EmptyEventTask.createEmptyEventTask;
-import static io.orkes.conductor.task.IntermediateThrowEvent.getCompensationTaskName;
-import static io.orkes.conductor.task.Task.createWaitTaskWithInputParameter;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -16,7 +78,23 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.*;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Queue;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -36,16 +114,54 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
-import io.orkes.conductor.common.*;
+import io.orkes.conductor.common.BoundaryEventUtil;
+import io.orkes.conductor.common.BpmnCycleDetector;
+import io.orkes.conductor.common.CircularReferenceFinding;
+import io.orkes.conductor.common.ErrorChecking;
+import io.orkes.conductor.common.IntermediateEventUtil;
+import io.orkes.conductor.common.LaneErrorCase;
+import io.orkes.conductor.common.ProcessingChildXML;
+import io.orkes.conductor.common.SubTypeSelection;
+import io.orkes.conductor.common.UnSupportedTasks;
 import io.orkes.conductor.enumerator.CamundaKeys;
-import io.orkes.conductor.exceptionhandle.exception.*;
+import io.orkes.conductor.exceptionhandle.exception.CommonException;
+import io.orkes.conductor.exceptionhandle.exception.CycleException;
+import io.orkes.conductor.exceptionhandle.exception.EmptyBPMNFileException;
+import io.orkes.conductor.exceptionhandle.exception.IncompleteBpmnException;
+import io.orkes.conductor.exceptionhandle.exception.MultipleJoiningTaskException;
+import io.orkes.conductor.exceptionhandle.exception.MultipleStartEventException;
+import io.orkes.conductor.exceptionhandle.exception.NameRequiredException;
+import io.orkes.conductor.exceptionhandle.exception.RefNameRequiredException;
+import io.orkes.conductor.exceptionhandle.exception.SequentialLaneNotSupportedException;
+import io.orkes.conductor.exceptionhandle.exception.TimerException;
+import io.orkes.conductor.exceptionhandle.exception.UnlinkedStartEventException;
+import io.orkes.conductor.exceptionhandle.exception.UnlinkedTasksException;
+import io.orkes.conductor.exceptionhandle.exception.UnsupportedEventBasedTaskException;
+import io.orkes.conductor.exceptionhandle.exception.UnsupportedTaskException;
 import io.orkes.conductor.handler.tasks.BusinessTaskHandler;
 import io.orkes.conductor.handler.tasks.HumanTaskHandler;
 import io.orkes.conductor.handler.tasks.InlineTaskHandler;
 import io.orkes.conductor.model.BPMNElement;
 import io.orkes.conductor.model.BPMNError;
+import io.orkes.conductor.model.CreateJSONElement;
 import io.orkes.conductor.model.GatewaysDTO;
-import io.orkes.conductor.task.*;
+import io.orkes.conductor.model.SubProcessElement;
+import io.orkes.conductor.task.Common;
+import io.orkes.conductor.task.DoWhile;
+import io.orkes.conductor.task.DynamicFork;
+import io.orkes.conductor.task.EmptyEventTask;
+import io.orkes.conductor.task.EndEvent;
+import io.orkes.conductor.task.Fork;
+import io.orkes.conductor.task.InclusiveGateway;
+import io.orkes.conductor.task.IntermediateCatchEvent;
+import io.orkes.conductor.task.IntermediateThrowEvent;
+import io.orkes.conductor.task.Join;
+import io.orkes.conductor.task.ServiceTask;
+import io.orkes.conductor.task.StartEvent;
+import io.orkes.conductor.task.SubProcess;
+import io.orkes.conductor.task.SwitchCase;
+import io.orkes.conductor.task.Task;
+import io.orkes.conductor.task.UpdateTask;
 
 public class BPMNFileProcessing {
   private String timeZone = "05:30";
@@ -132,7 +248,7 @@ public class BPMNFileProcessing {
       }
     }
     if (processIds.isEmpty()) {
-      throw new EmptyBPMNFileException("Empty BPMN file");
+      throw new EmptyBPMNFileException(ERROR_MESSAGE_EMPTY_BPMN);
     }
     messageFlowsContainParticipant.stream()
         .filter(
@@ -147,7 +263,7 @@ public class BPMNFileProcessing {
       JSONArray forkJoinArray = new JSONArray();
       forkJoinArray.put(Fork.createFork("lanes_id", "lane_fork"));
       forkJoinArray.put(Join.createJoin("lane_join", new ArrayList<>()));
-      jsonData.put("tasks", forkJoinArray);
+      jsonData.put(TASKS, forkJoinArray);
     }
 
     String pid = null;
@@ -158,6 +274,7 @@ public class BPMNFileProcessing {
       Node node = elements.item(i);
       if (node.getNodeType() == Node.ELEMENT_NODE) {
         Element element = (Element) node;
+
         String tagName =
             element.getTagName().contains(":")
                 ? element.getTagName().split(":")[1]
@@ -195,7 +312,6 @@ public class BPMNFileProcessing {
     for (Map.Entry<String, LaneErrorCase> maV : laneMap.entrySet()) {
       if (maV.getValue().getLaneCount() != 0
           && maV.getValue().getLaneCount() != maV.getValue().getStartEventCount()) {
-
         throw new SequentialLaneNotSupportedException("Sequential Lanes are Not Supported");
       }
     }
@@ -278,9 +394,29 @@ public class BPMNFileProcessing {
                         .variables(camundaKeyMap)
                         .build();
                 if ("timer".equals(subType1)) {
-                  bpStart.setCondition(timerEventProcessing(element));
+                  if (timerEventTypeProcessing(element) == null) {
+                    String formattedDate =
+                        ZonedDateTime.now(ZoneOffset.UTC)
+                            .format(DateTimeFormatter.ofPattern(DATE_PATTERN));
+                    bpStart.setCondition(formattedDate);
+                    throw new RuntimeException(
+                        ERROR_MESSAGE_TIMER_START + element.getAttribute("id"));
+                  } else {
+                    try {
+                      String time = timerEventProcessing(element);
+                      ZonedDateTime originalTime = ZonedDateTime.parse(time);
+                      bpStart.setCondition(originalTime.toString());
+                    } catch (DateTimeParseException e) {
+                      String formattedDate =
+                          ZonedDateTime.now(ZoneOffset.UTC)
+                              .format(DateTimeFormatter.ofPattern(DATE_PATTERN));
+                      bpStart.setCondition(formattedDate);
+                      throw new RuntimeException(
+                          ERROR_MESSAGE_TIMER_START_INVALID_TIME + element.getAttribute("id"));
+                    }
+                  }
                 }
-                if ("signal".equals(subType1)) {
+                if (SIGNAL.equals(subType1)) {
                   String refName = SubTypeSelection.signalEventTypeProcessing(element);
                   if (refName.isEmpty()) {
                     throw new RefNameRequiredException("Ref Name required for signal start event");
@@ -288,7 +424,7 @@ public class BPMNFileProcessing {
                   bpStart.setEventName(refName);
                 }
                 if (startEventId != null) {
-                  throw new MultipleStartEventException("Multiple start event is not supported");
+                  throw new MultipleStartEventException(ERROR_MESSAGE_MULTIPLE_START);
                 }
                 startEventId = element.getAttribute("id");
                 duplicateChecking.add(startEventId);
@@ -299,19 +435,27 @@ public class BPMNFileProcessing {
                 break;
 
               case "userTask", "receiveTask", "businessRuleTask", "task", "manualTask":
-                if (element.getAttribute("isForCompensation").isEmpty()) {
+                if (element.getAttribute(IS_FOR_COMPENSATION).isEmpty()) {
                   if (!element.getTagName().split(":")[0].equals("zeebe")) {
                     if (ErrorChecking.unlinkedTasks(element)) {
-                      throw new UnlinkedTasksException(UNLINKED_TASK_FOUND);
+                      throw new UnlinkedTasksException(
+                          UNLINKED_TASK_FOUND + element.getAttribute("id"));
                     }
                     if (ErrorChecking.multipleJoiningTasks(element)) {
-                      throw new MultipleJoiningTaskException(MULTIPLE_JOIN_ERROR);
+                      throw new MultipleJoiningTaskException(
+                          ERROR_MESSAGE_MULTIPLE_JOIN_TASK + element.getAttribute("id"));
                     }
                   }
                 }
-                if (element.getAttribute("name").isEmpty()
-                    && !element.getTagName().split(":")[0].equals("zeebe")) {
+                String taskName = element.getAttribute("name");
+                if (taskName.isEmpty() && !element.getTagName().split(":")[0].equals("zeebe")) {
+                  taskName = tagName + AUTO_GENERATED + i;
                   throw new NameRequiredException(NAME_REQUIRED_FOR + tagName);
+                  //                                    logger.info("name is missing for Task type
+                  // :{}", tagName);
+                  //
+                  // errorMessageArray.add(ERROR_MESSAGE_NAME_MISSING_TASK + tagName + ": " +
+                  // element.getAttribute("id"));
                 }
 
                 event = tagName;
@@ -319,15 +463,15 @@ public class BPMNFileProcessing {
                   duplicateChecking.add(element.getAttribute("id"));
                   elementTaskMaps.put(
                       element.getAttribute("id"),
-                      new BPMNElement.Builder(
-                              element.getAttribute("id"), element.getAttribute("name"), tagName)
+                      new BPMNElement.Builder(element.getAttribute("id"), taskName, tagName)
                           .incoming(InclusiveGateway.countIncomingGateway(element))
                           .build());
                 }
                 break;
               case "inclusiveGateway", "complexGateway":
                 if (ErrorChecking.unlinkedTasks(element)) {
-                  throw new UnlinkedTasksException(UNLINKED_GATEWAY_FOUND);
+                  throw new UnlinkedTasksException(
+                      ERROR_MESSAGE_UNLINKED_INCLUSIVE_GATEWAY + element.getAttribute("id"));
                 }
                 event = tagName;
                 BPMNElement inclusiveGatewayBpmnElement =
@@ -348,16 +492,20 @@ public class BPMNFileProcessing {
                 break;
 
               case "serviceTask":
-                if (element.getAttribute("isForCompensation").isEmpty()) {
+                if (element.getAttribute(IS_FOR_COMPENSATION).isEmpty()) {
                   if (ErrorChecking.unlinkedTasks(element)) {
-                    throw new UnlinkedTasksException(UNLINKED_TASK_FOUND);
+                    throw new UnlinkedTasksException(
+                        (ERROR_MESSAGE_UNLINKED_SERVICE_TASK + element.getAttribute("id")));
                   }
                 }
                 if (ErrorChecking.multipleJoiningTasks(element)) {
-                  throw new MultipleJoiningTaskException(MULTIPLE_JOIN_ERROR);
+                  throw new MultipleJoiningTaskException(
+                      ERROR_MESSAGE_MULTIPLE_JOIN_SERVICE_TASK + element.getAttribute("id"));
                 }
                 if (element.getAttribute("name").isEmpty()) {
-                  throw new NameRequiredException(NAME_REQUIRED_FOR + tagName);
+                  element.setAttribute("name", tagName + AUTO_GENERATED + i);
+                  throw new NameRequiredException(
+                      NAME_REQUIRED_FOR + tagName + " : " + element.getAttribute("id"));
                 }
                 event = tagName;
                 duplicateChecking.add(element.getAttribute("id"));
@@ -366,7 +514,8 @@ public class BPMNFileProcessing {
                 break;
               case "exclusiveGateway":
                 if (ErrorChecking.unlinkedTasks(element)) {
-                  throw new UnlinkedTasksException(UNLINKED_GATEWAY_FOUND);
+                  throw new UnlinkedTasksException(
+                      ERROR_MESSAGE_UNLINKED_EXCLUSIVE_GATEWAY + element.getAttribute("id"));
                 }
                 event = tagName;
                 BPMNElement exclusiveGatewayBpmnElement =
@@ -392,20 +541,24 @@ public class BPMNFileProcessing {
 
                 break;
               case "scriptTask":
-                if (element.getAttribute("isForCompensation").isEmpty()) {
+                if (element.getAttribute(IS_FOR_COMPENSATION).isEmpty()) {
                   if (ErrorChecking.unlinkedTasks(element)) {
-                    throw new UnlinkedTasksException(UNLINKED_TASK_FOUND);
+                    throw new UnlinkedTasksException(
+                        (ERROR_MESSAGE_UNLINKED_SCRIPT_TASK + element.getAttribute("id")));
                   }
                 }
                 if (ErrorChecking.multipleJoiningTasks(element)) {
-                  throw new MultipleJoiningTaskException(MULTIPLE_JOIN_ERROR);
+                  throw new MultipleJoiningTaskException(
+                      (ERROR_MESSAGE_MULTIPLE_JOIN_SCRIPT_TASK + element.getAttribute("id")));
                 }
                 if (element.getAttribute("name").isEmpty()) {
-                  throw new NameRequiredException(NAME_REQUIRED_FOR + tagName);
+                  element.setAttribute("name", tagName + AUTO_GENERATED + i);
+                  throw new NameRequiredException(
+                      NAME_REQUIRED_FOR + tagName + ": " + element.getAttribute("id"));
                 }
                 event = tagName;
                 duplicateChecking.add(element.getAttribute("id"));
-                String script = HelperUtil.getScriptFromScriptTask(element);
+                String script = getScriptFromScriptTask(element);
                 elementTaskMaps.put(
                     element.getAttribute("id"),
                     new BPMNElement.Builder(
@@ -415,8 +568,11 @@ public class BPMNFileProcessing {
                         .build());
                 break;
               case "boundaryEvent":
+                boolean boundTypeError = false;
                 if (element.getAttribute("name").isEmpty()) {
-                  throw new NameRequiredException(NAME_REQUIRED_FOR + tagName);
+                  boundTypeError = true;
+                  throw new NameRequiredException(
+                      NAME_REQUIRED_FOR + tagName + ": " + element.getAttribute("id"));
                 }
                 event = tagName;
                 duplicateChecking.add(element.getAttribute("id"));
@@ -426,7 +582,7 @@ public class BPMNFileProcessing {
                       element.getAttribute("attachedToRef"), element.getAttribute("id")
                     });
                 List<Map<String, String>> attachedTasks =
-                    BoundaryEventUtil.findNextTasks(doc, element.getAttribute("attachedToRef"));
+                    findNextTasks(doc, element.getAttribute("attachedToRef"));
 
                 attachedTasks.stream().map(x -> x.get("id")).toList();
 
@@ -445,52 +601,131 @@ public class BPMNFileProcessing {
                             : childElement.getTagName();
                     String condition =
                         BoundaryEventUtil.processConditionalEventDefinition(childElement);
+
                     String time = null;
                     String refName = null;
                     BPMNError errorDetails = new BPMNError();
                     if ("errorEventDefinition".equals(childTagName)) {
+                      if (boundTypeError) {
+                        element.setAttribute("name", "Error_" + tagName + AUTO_GENERATED + i);
+                      }
                       errorDetails =
-                          BoundaryEventUtil.findErrorDetails(
+                          findErrorDetails(
                               doc,
                               childElement.getAttribute("errorRef"),
                               new String[] {"bpmn:error", "bpmn2:error"},
                               "errorCode");
                     }
                     if ("escalationEventDefinition".equals(childTagName)) {
+                      if (boundTypeError) {
+                        element.setAttribute("name", "Escalation_" + tagName + AUTO_GENERATED + i);
+                      }
                       errorDetails =
-                          BoundaryEventUtil.findErrorDetails(
+                          findErrorDetails(
                               doc,
                               childElement.getAttribute("escalationRef"),
                               new String[] {"bpmn:escalation", "bpmn2:escalation"},
                               "escalationCode");
                     }
                     if ("compensateEventDefinition".equals(childTagName)) {
+                      if (boundTypeError) {
+                        element.setAttribute("name", "Compensate_" + tagName + AUTO_GENERATED + i);
+                      }
                       compensationTaskDetails =
-                          BoundaryEventUtil.findCompensationTaskDetails(
-                              doc, element.getAttribute("id"));
+                          findCompensationTaskDetails(doc, element.getAttribute("id"));
                     }
                     if ("cancelEventDefinition".equals(childTagName)) {
-                      String outgoingFlowId = BoundaryEventUtil.getOutgoingFlowId(element);
-                      compensationTaskDetails =
-                          BoundaryEventUtil.findTaskByIncomingFlowId(doc, outgoingFlowId);
+                      if (boundTypeError) {
+                        element.setAttribute("name", "Cancel_" + tagName + AUTO_GENERATED + i);
+                      }
+                      String outgoingFlowId = getOutgoingFlowId(element);
+                      compensationTaskDetails = findTaskByIncomingFlowId(doc, outgoingFlowId);
                     }
                     String timeType = null;
                     if ("timerEventDefinition".equals(childTagName)) {
+                      if (boundTypeError) {
+                        element.setAttribute("name", "Timer_" + tagName + AUTO_GENERATED + i);
+                      }
                       if (interruptingFlag) {
                         condition = element.getAttribute("attachedToRef");
                         NodeList timerChildNodes = childElement.getChildNodes();
-                        time = BoundaryEventUtil.getTimeDuration(timerChildNodes);
+                        timeType = timerEventTypeProcessing(element);
+                        if (timeType == null) {
+                          time = "10";
+                          throw new RuntimeException(
+                              ERROR_MESSAGE_TIMER_BOUNDARY_INTERRUPTING_MISSING_TIME_AND_TYPE
+                                  + element.getAttribute("id"));
+
+                        } else if (timeType.equals(TIME_DATE)) {
+                          time = "10";
+                          throw new RuntimeException(
+                              ERROR_MESSAGE_TIMER_BOUNDARY_INTERRUPTING_WRONG_TYPE
+                                  + element.getAttribute("id"));
+
+                        } else if (timeType.equals(TIME_DURATION)) {
+                          if (getTimeDuration(timerChildNodes) == null) {
+                            time = "10";
+                            throw new RuntimeException(
+                                ERROR_MESSAGE_TIMER_BOUNDARY_INTERRUPTING_MISSING_TIME
+                                    + element.getAttribute("id"));
+                          } else if (Objects.equals(getTimeDuration(timerChildNodes), "invalid")) {
+                            time = "10";
+                            throw new RuntimeException(
+                                ERROR_MESSAGE_TIMER_BOUNDARY_INTERRUPTING_INVALID_TIME_FORMAT
+                                    + element.getAttribute("id"));
+                          } else {
+                            time = getTimeDuration(timerChildNodes);
+                          }
+                        }
+
                       } else {
                         condition = element.getAttribute("attachedToRef");
-                        time = timerEventProcessing(element);
-                        timeType = timerEventTypeProcessing(element);
+                        if (timerEventTypeProcessing(element) == null) {
+                          time = TEN_SECONDS;
+                          timeType = TIME_DURATION;
+                          throw new RuntimeException(
+                              ERROR_MESSAGE_TIMER_BOUNDARY_NON_INTERRUPTING_MISSING_TIME_AND_TYPE
+                                  + element.getAttribute("id"));
+                        } else if (timerEventProcessing(element) == null
+                            || timerEventProcessing(element).isEmpty()) {
+                          timeType = timerEventTypeProcessing(element);
+                          if (timeType.equals(TIME_DATE)) {
+                            time =
+                                ZonedDateTime.now(ZoneOffset.UTC)
+                                    .format(DateTimeFormatter.ofPattern(DATE_PATTERN));
+                            throw new RuntimeException(
+                                (ERROR_MESSAGE_TIMER_BOUNDARY_NON_INTERRUPTING_MISSING_TIME
+                                    + element.getAttribute("id")));
+                          } else if (timeType.equals(TIME_DURATION)) {
+                            time = TEN_SECONDS;
+                            throw new RuntimeException(
+                                (ERROR_MESSAGE_TIMER_BOUNDARY_NON_INTERRUPTING_MISSING_TIME_DURATION
+                                    + element.getAttribute("id")));
+                          }
+                        } else {
+                          timeType = timerEventTypeProcessing(element);
+                          if (timeType.equals(TIME_DATE)) {
+                            try {
+                              String time1 = timerEventProcessing(element);
+                              ZonedDateTime originalTime = ZonedDateTime.parse(time1);
+                              time = String.valueOf(originalTime);
+                            } catch (DateTimeParseException e) {
+                              time =
+                                  ZonedDateTime.now(ZoneOffset.UTC)
+                                      .format(DateTimeFormatter.ofPattern(DATE_PATTERN));
+                              throw new RuntimeException(
+                                  ERROR_MESSAGE_TIMER_BOUNDARY_NON_INTERRUPTING_TIME_INVALID_FORMAT
+                                      + element.getAttribute("id"));
+                            }
+
+                          } else if (timeType.equals(TIME_DURATION))
+                            time = timerEventProcessing(element);
+                        }
                       }
                     }
                     if ("signalEventDefinition".equals(childTagName)) {
-                      refName = childElement.getAttribute("signalRef");
-                      if (refName.isEmpty()) {
-                        throw new RefNameRequiredException(
-                            "Ref Name required for signal boundary event");
+                      if (boundTypeError) {
+                        element.setAttribute("name", "Signal_" + tagName + AUTO_GENERATED + i);
                       }
                     }
                     elementTaskMaps.put(
@@ -506,20 +741,23 @@ public class BPMNFileProcessing {
                             .script(time)
                             .timeType(timeType)
                             .incoming(InclusiveGateway.countIncomingGateway(element))
-                            .eventName(refName)
                             .build());
                   }
                 }
                 break;
               case "subProcess":
                 if (ErrorChecking.unlinkedTasks(element)) {
-                  throw new UnlinkedTasksException("Unlinked subprocess found");
+                  throw new UnlinkedTasksException(
+                      (ERROR_MESSAGE_UNLINKED_SUBPROCESS + element.getAttribute("id")));
                 }
                 if (ErrorChecking.multipleJoiningTasks(element)) {
-                  throw new MultipleJoiningTaskException("Multiple joining to sub process found");
+                  throw new MultipleJoiningTaskException(
+                      (ERROR_MESSAGE_MULTIPLE_JOIN_SUB_PROCESS + element.getAttribute("id")));
                 }
                 if (element.getAttribute("name").isEmpty()) {
-                  throw new NameRequiredException(NAME_REQUIRED_FOR + tagName);
+                  element.setAttribute("name", tagName + AUTO_GENERATED + i);
+                  throw new NameRequiredException(
+                      NAME_REQUIRED_FOR + tagName + ": " + element.getAttribute("id"));
                 }
                 event = tagName;
                 elementTaskMaps.put(
@@ -531,7 +769,8 @@ public class BPMNFileProcessing {
                         .incoming(InclusiveGateway.countIncomingGateway(element))
                         .build());
                 NodeList subProcessChildNodes = element.getChildNodes();
-                duplicateChecking =
+                // TODO check this
+                SubProcessElement subProcessElement1 =
                     SubProcessService.processingSubProcess(
                         unsupportedTasks,
                         subProcessChildNodes,
@@ -539,17 +778,23 @@ public class BPMNFileProcessing {
                         folderPath,
                         doc,
                         timeZone,
-                        messageFlows);
+                        messageFlows,
+                        false);
+                duplicateChecking.addAll(subProcessElement1.getDuplicates());
                 break;
               case "callActivity":
                 if (ErrorChecking.unlinkedTasks(element)) {
-                  throw new UnlinkedTasksException("Unlinked call activity event found");
+                  throw new UnlinkedTasksException(
+                      (ERROR_MESSAGE_UNLINKED_CALL_ACTIVITY + element.getAttribute("id")));
                 }
                 if (ErrorChecking.multipleJoiningTasks(element)) {
-                  throw new MultipleJoiningTaskException("Multiple joining to call activity found");
+                  throw new MultipleJoiningTaskException(
+                      ERROR_MESSAGE_MULTIPLE_JOIN_CALL_ACTIVITY + element.getAttribute("id"));
                 }
                 if (element.getAttribute("name").isEmpty()) {
-                  throw new NameRequiredException(NAME_REQUIRED_FOR + tagName);
+                  element.setAttribute("name", tagName + AUTO_GENERATED + i);
+                  throw new NameRequiredException(
+                      NAME_REQUIRED_FOR + tagName + ": " + element.getAttribute("id"));
                 }
                 event = tagName;
                 duplicateChecking.add(element.getAttribute("id"));
@@ -564,13 +809,17 @@ public class BPMNFileProcessing {
                 break;
               case "transaction":
                 if (ErrorChecking.unlinkedTasks(element)) {
-                  throw new UnlinkedTasksException("Unlinked transaction event found");
+                  throw new UnlinkedTasksException(
+                      ERROR_MESSAGE_UNLINKED_TRANSACTION + element.getAttribute("id"));
                 }
                 if (ErrorChecking.multipleJoiningTasks(element)) {
-                  throw new MultipleJoiningTaskException("Multiple joining to transaction found");
+                  throw new UnlinkedTasksException(
+                      ERROR_MESSAGE_MULTIPLE_JOIN_CALL_TRANSACTION + element.getAttribute("id"));
                 }
                 if (element.getAttribute("name").isEmpty()) {
-                  throw new NameRequiredException(NAME_REQUIRED_FOR + tagName);
+                  element.setAttribute("name", tagName + AUTO_GENERATED + i);
+                  throw new NameRequiredException(
+                      (NAME_REQUIRED_FOR + tagName + ": " + element.getAttribute("id")));
                 }
                 event = tagName;
                 elementTaskMaps.put(
@@ -582,7 +831,8 @@ public class BPMNFileProcessing {
                         .incoming(InclusiveGateway.countIncomingGateway(element))
                         .build());
                 NodeList subProcessChildNodes1 = element.getChildNodes();
-                duplicateChecking =
+                // TODO check this
+                SubProcessElement subProcessElement2 =
                     SubProcessService.processingSubProcess(
                         unsupportedTasks,
                         subProcessChildNodes1,
@@ -590,20 +840,25 @@ public class BPMNFileProcessing {
                         folderPath,
                         doc,
                         timeZone,
-                        messageFlows);
-
+                        messageFlows,
+                        false);
+                duplicateChecking.addAll(subProcessElement2.getDuplicates());
                 break;
               case "sendTask":
-                if (element.getAttribute("isForCompensation").isEmpty()) {
+                if (element.getAttribute(IS_FOR_COMPENSATION).isEmpty()) {
                   if (ErrorChecking.unlinkedTasks(element)) {
-                    throw new UnlinkedTasksException(UNLINKED_TASK_FOUND);
+                    throw new UnlinkedTasksException(
+                        (ERROR_MESSAGE_UNLINKED_SEND_TASK + element.getAttribute("id")));
                   }
                 }
                 if (ErrorChecking.multipleJoiningTasks(element)) {
-                  throw new MultipleJoiningTaskException(MULTIPLE_JOIN_ERROR);
+                  throw new UnlinkedTasksException(
+                      ERROR_MESSAGE_MULTIPLE_JOIN_CALL_SEND_TASK + element.getAttribute("id"));
                 }
                 if (element.getAttribute("name").isEmpty()) {
-                  throw new NameRequiredException(NAME_REQUIRED_FOR + tagName);
+                  element.setAttribute("name", tagName + AUTO_GENERATED + i);
+                  throw new NameRequiredException(
+                      (NAME_REQUIRED_FOR + tagName + ": " + element.getAttribute("id")));
                 }
                 event = tagName;
                 duplicateChecking.add(element.getAttribute("id"));
@@ -635,16 +890,19 @@ public class BPMNFileProcessing {
                 break;
               case "endEvent":
                 if (ErrorChecking.multipleJoiningTasks(element)) {
-                  throw new MultipleJoiningTaskException("Multiple joining to end task found");
+                  throw new MultipleJoiningTaskException(
+                      ERROR_MESSAGE_MULTIPLE_JOIN_CALL_END_TASK + element.getAttribute("id"));
                 }
                 event = tagName;
                 duplicateChecking.add(element.getAttribute("id"));
                 String subType = SubTypeSelection.processingSubType(element);
                 String refName = null;
-                if ("signal".equals(subType)) {
+                if (SIGNAL.equals(subType)) {
                   refName = SubTypeSelection.signalEventTypeProcessing(element);
                   if (refName.isEmpty()) {
-                    throw new RefNameRequiredException("Ref Name required for signal end event");
+                    refName = "Signal_refname_" + tagName + AUTO_GENERATED + i;
+                    throw new NameRequiredException(
+                        (NAME_REQUIRED_FOR + element.getAttribute("id")));
                   }
                 }
 
@@ -681,7 +939,8 @@ public class BPMNFileProcessing {
                 break;
               case "parallelGateway":
                 if (ErrorChecking.unlinkedTasks(element)) {
-                  throw new UnlinkedTasksException(UNLINKED_GATEWAY_FOUND);
+                  throw new UnlinkedTasksException(
+                      ERROR_MESSAGE_UNLINKED_PARALLEL_GATEWAY + element.getAttribute("id"));
                 }
                 event = tagName;
                 duplicateChecking.add(element.getAttribute("id"));
@@ -702,19 +961,22 @@ public class BPMNFileProcessing {
                 break;
               case "intermediateCatchEvent":
                 if (ErrorChecking.unlinkedTasks(element)) {
-                  throw new UnlinkedTasksException("Unlinked intermediate event found");
+                  throw new UnlinkedTasksException(
+                      (ERROR_MESSAGE_UNLINKED_INTERMEDIATE_CATCH_EVENT
+                          + element.getAttribute("id")));
                 }
                 if (ErrorChecking.multipleJoiningTasks(element)) {
                   throw new MultipleJoiningTaskException(
-                      "Multiple joining to intermediate event found");
+                      ERROR_MESSAGE_MULTIPLE_JOIN_INTERMEDIATE_CATCH + element.getAttribute("id"));
                 }
+                String subTypeIntermediateCatch = SubTypeSelection.processingSubType(element);
                 if (element.getAttribute("name").isEmpty()) {
-
-                  throw new NameRequiredException(NAME_REQUIRED_FOR + tagName);
+                  element.setAttribute(
+                      "name", subTypeIntermediateCatch + "_" + tagName + AUTO_GENERATED + i);
+                  throw new NameRequiredException(
+                      NAME_REQUIRED_FOR + tagName + ": " + element.getAttribute("id"));
                 }
                 event = tagName;
-                String subTypeIntermediateCatch = SubTypeSelection.processingSubType(element);
-
                 String intermediateCondition =
                     IntermediateEventUtil.getConditionFromIntermediateCatchEvent(element);
                 BPMNElement bpInter =
@@ -728,50 +990,83 @@ public class BPMNFileProcessing {
                         .condition(intermediateCondition)
                         .build();
                 if ("timer".equals(subTypeIntermediateCatch)) {
-                  bpInter.setTimeDuration(timerEventProcessing(element));
-                  bpInter.setTimeType(timerEventTypeProcessing(element));
-                }
-                refName = null;
-                if ("signal".equals(subTypeIntermediateCatch)) {
-                  refName = SubTypeSelection.signalEventTypeProcessing(element);
-                  if (refName.isEmpty()) {
-                    throw new RefNameRequiredException(
-                        "Ref Name required for signal intermediate event");
+                  if (timerEventTypeProcessing(element) == null) {
+                    bpInter.setTimeDuration(TEN_SECONDS);
+                    bpInter.setTimeType(TIME_DURATION);
+                    throw new TimerException(
+                        ERROR_MESSAGE_TIMER_BOUNDARY_INTERMEDIATE_MISSING_TIME_AND_TYPE
+                            + element.getAttribute("id"));
+                  } else if (timerEventProcessing(element) == null
+                      || timerEventProcessing(element).isEmpty()) {
+                    String type = timerEventTypeProcessing(element);
+                    bpInter.setTimeType(type);
+                    if (type.equals(TIME_DATE)) {
+                      String formattedDate =
+                          ZonedDateTime.now(ZoneOffset.UTC)
+                              .format(DateTimeFormatter.ofPattern(DATE_PATTERN));
+                      bpInter.setTimeDuration(formattedDate);
+                      throw new TimerException(
+                          (ERROR_MESSAGE_TIMER_INTERMEDIATE_CATCH_TIME_MISSING_TIME_DATE
+                              + element.getAttribute("id")));
+                    } else if (type.equals(TIME_DURATION)) {
+                      bpInter.setTimeDuration(TEN_SECONDS);
+                      throw new TimerException(
+                          (ERROR_MESSAGE_TIMER_INTERMEDIATE_CATCH_TIME_MISSING_TIME_DURATION
+                              + element.getAttribute("id")));
+                    }
+                  } else {
+                    String type = timerEventTypeProcessing(element);
+                    if (type.equals(TIME_DATE)) {
+                      try {
+                        String time = timerEventProcessing(element);
+                        ZonedDateTime originalTime = ZonedDateTime.parse(time);
+                        bpInter.setTimeDuration(originalTime.toString());
+                        bpInter.setTimeType(type);
+                      } catch (DateTimeParseException e) {
+                        String formattedDate =
+                            ZonedDateTime.now(ZoneOffset.UTC)
+                                .format(DateTimeFormatter.ofPattern(DATE_PATTERN));
+                        bpInter.setTimeDuration(formattedDate);
+                        bpInter.setTimeType(type);
+                        throw new TimerException(
+                            (ERROR_MESSAGE_TIMER_INTERMEDIATE_CATCH_TIME_INVALID_FORMAT
+                                + element.getAttribute("id")));
+                      }
+                    } else {
+                      bpInter.setTimeDuration(timerEventProcessing(element));
+                      bpInter.setTimeType(timerEventTypeProcessing(element));
+                    }
                   }
-                  bpInter.setEventName(refName);
                 }
+
                 bpInter.setIncoming(InclusiveGateway.countIncomingGateway(element));
                 elementTaskMaps.put(element.getAttribute("id"), bpInter);
                 break;
 
               case "intermediateThrowEvent":
                 if (ErrorChecking.unlinkedTasks(element)) {
-                  throw new UnlinkedTasksException("Unlinked intermediate event found");
+                  throw new UnlinkedTasksException(
+                      (ERROR_MESSAGE_UNLINKED_INTERMEDIATE_THROW_EVENT
+                          + element.getAttribute("id")));
                 }
                 if (ErrorChecking.multipleJoiningTasks(element)) {
                   throw new MultipleJoiningTaskException(
-                      "Multiple joining to intermediate event found");
+                      ERROR_MESSAGE_MULTIPLE_JOIN_INTERMEDIATE_THROW + element.getAttribute("id"));
                 }
+                String subTypeIntermediateThrow = SubTypeSelection.processingSubType(element);
                 if (element.getAttribute("name").isEmpty()) {
-
-                  throw new NameRequiredException(NAME_REQUIRED_FOR + tagName);
+                  element.setAttribute(
+                      "name", subTypeIntermediateThrow + "_" + tagName + AUTO_GENERATED + i);
+                  throw new NameRequiredException(
+                      NAME_REQUIRED_FOR + tagName + ": " + element.getAttribute("id"));
                 }
                 event = tagName;
-                String subTypeIntermediateThrow = SubTypeSelection.processingSubType(element);
-                refName = null;
-                if ("signal".equals(subTypeIntermediateThrow)) {
-                  refName = SubTypeSelection.signalEventTypeProcessing(element);
-                  if (refName.isEmpty()) {
-                    throw new RefNameRequiredException(
-                        "Ref Name required for signal intermediate event");
-                  }
-                }
 
                 if (subTypeIntermediateThrow.equals("compensate")) {
-                  String compensationTask = getCompensationTaskName(element);
+                  String compensationTask = IntermediateThrowEvent.getCompensationTaskName(element);
                   JSONArray inputParameterss = new JSONArray();
                   inputParameterss.put(compensationTask);
-                  jsonData.put("inputParameters", inputParameterss);
+                  jsonData.put(INPUT_PARAMETERS, inputParameterss);
                 }
                 elementTaskMaps.put(
                     element.getAttribute("id"),
@@ -783,18 +1078,20 @@ public class BPMNFileProcessing {
                             tagName)
                         .subType(subTypeIntermediateThrow)
                         .incoming(InclusiveGateway.countIncomingGateway(element))
-                        .eventName(refName)
                         .build());
                 break;
 
               case "sequenceFlow":
                 event = tagName;
                 sequenceElements.add(element);
-                flows.put(
-                    element.getAttribute("id"),
-                    new String[] {
-                      element.getAttribute("sourceRef"), element.getAttribute("targetRef")
-                    });
+                if (!element.getAttribute("sourceRef").isEmpty()
+                    && !element.getAttribute("targetRef").isEmpty()) {
+                  flows.put(
+                      element.getAttribute("id"),
+                      new String[] {
+                        element.getAttribute("sourceRef"), element.getAttribute("targetRef")
+                      });
+                }
                 break;
               case "BPMNDiagram":
                 event = tagName;
@@ -802,7 +1099,8 @@ public class BPMNFileProcessing {
                 break;
               case "eventBasedGateway":
                 if (ErrorChecking.unlinkedTasks(element)) {
-                  throw new UnlinkedTasksException(UNLINKED_GATEWAY_FOUND);
+                  throw new UnlinkedTasksException(
+                      (ERROR_MESSAGE_UNLINKED_EVENT_BASED_GATEWAY + element.getAttribute("id")));
                 }
                 event = tagName;
                 BPMNElement eventBaseGatewayBpmnElement =
@@ -837,7 +1135,6 @@ public class BPMNFileProcessing {
                   }
                 }
                 UnSupportedTasks.getUnsupportedTasks(unsupportedTasks, event, tagName);
-
                 break;
             }
           }
@@ -846,6 +1143,7 @@ public class BPMNFileProcessing {
 
       if (!unsupportedTasks.isEmpty()) {
         String names = String.join(",", unsupportedTasks);
+        names = names + " are not supported";
         throw new UnsupportedTaskException(names);
       }
       if (startEventId == null) {
@@ -858,19 +1156,28 @@ public class BPMNFileProcessing {
       }
       setOutgoingElement(flows, elementTaskMaps, boundaryDuplicateIds);
 
-      SubProcessService.setConditionalElement(sequenceElements, elementTaskMaps);
-
+      List<String> errorFromSetCondition =
+          SubProcessService.setConditionalElement(sequenceElements, elementTaskMaps);
+      if (!errorFromSetCondition.isEmpty()) {
+        // TODO throw error
+        // errorMessageArray.addAll(errorFromSetCondition);
+      }
       Set<String> visited = new HashSet<>();
       List<BPMNElement> sortedElements = new ArrayList<>();
 
       traverse(elementTaskMaps.get(startEventId), visited, sortedElements);
       if (processIds.size() == 1) {
-        jsonData.put(
-            "tasks", createJSONData(sortedElements, folderPath, timeZone, values, messageFlows));
+        CreateJSONElement createJSONElement1 =
+            createJSONData(sortedElements, folderPath, timeZone, values, messageFlows);
+        jsonData.put(TASKS, createJSONElement1.getJsonArray());
+        if (createJSONElement1.getErrorFromCreateJSONElements() != null) {
+          // TODO throw error
+          // errorMessageArray.addAll(createJSONElement1.getErrorFromCreateJSONElements());
+        }
       } else {
         JSONArray tasksArray;
-        if (jsonData.has("tasks") && jsonData.get("tasks") instanceof JSONArray) {
-          tasksArray = jsonData.getJSONArray("tasks");
+        if (jsonData.has(TASKS) && jsonData.get(TASKS) instanceof JSONArray) {
+          tasksArray = jsonData.getJSONArray(TASKS);
         } else {
           tasksArray = new JSONArray();
         }
@@ -889,23 +1196,24 @@ public class BPMNFileProcessing {
           forkTask = new JSONObject();
           forkTask.put("name", "fork");
           forkTask.put("taskReferenceName", "fork_ref");
-          forkTask.put("inputParameters", new JSONObject());
+          forkTask.put(INPUT_PARAMETERS, new JSONObject());
           forkTask.put("type", "FORK_JOIN");
           forkTask.put("defaultCase", new JSONArray());
-          forkTask.put("forkTasks", new JSONArray());
+          forkTask.put(FORK_TASKS, new JSONArray());
           tasksArray.put(forkTask);
         }
 
-        JSONArray forkTasksArray = forkTask.getJSONArray("forkTasks");
+        JSONArray forkTasksArray = forkTask.getJSONArray(FORK_TASKS);
 
-        JSONArray newForkTask =
+        CreateJSONElement createJSONElement2 =
             createJSONData(sortedElements, folderPath, timeZone, values, messageFlows);
 
-        forkTasksArray.put(newForkTask);
+        forkTasksArray.put(createJSONElement2.getJsonArray());
+        // TODO throw error ?
+        // errorMessageArray.addAll(createJSONElement2.getErrorFromCreateJSONElements());
+        forkTask.put(FORK_TASKS, forkTasksArray);
 
-        forkTask.put("forkTasks", forkTasksArray);
-
-        jsonData.put("tasks", tasksArray);
+        jsonData.put(TASKS, tasksArray);
       }
       elementTaskMaps = new HashMap<>();
       flows = new LinkedHashMap<>();
@@ -920,9 +1228,6 @@ public class BPMNFileProcessing {
     }
     Path file2 = folderPath.resolve("workflow.json");
     Files.write(file2, jsonData.toString(2).getBytes());
-    /*
-    I dont think we need to use files at all. ive just adapted this so that it works in the ui
-     */
 
     List<JSONObject> workflowsToImport = getJsonFileContents(folderPath);
     deleteDirectoryRecursively(folderPath);
@@ -1019,13 +1324,15 @@ public class BPMNFileProcessing {
     return result;
   }
 
-  public static JSONArray createJSONData(
+  public static CreateJSONElement createJSONData(
       List<BPMNElement> sortedElements,
       Path folderPath,
       String timeZone,
       Map<String, List<BPMNElement>> values,
       Set<String> messageFlows)
       throws IOException {
+    CreateJSONElement createJSONElement = new CreateJSONElement();
+    List<String> errorMessageArrayCreateJSONData = new ArrayList<>();
     JSONArray jsonArray = new JSONArray();
     Set<String> removeId = new HashSet<>();
     int l = 0; // Initialize the index manually
@@ -1116,8 +1423,9 @@ public class BPMNFileProcessing {
                         messageFlows,
                         true);
                 parallelTasks.put(gatewaysDTO.getJsonArray());
+                errorMessageArrayCreateJSONData.addAll(gatewaysDTO.getErrorCases());
               }
-              parallelForkObject.put("forkTasks", parallelTasks);
+              parallelForkObject.put(FORK_TASKS, parallelTasks);
               jsonArray.put(parallelForkObject);
               JSONObject joinJsonObject = Join.createJoin(element.getId(), Collections.emptyList());
               jsonArray.put(joinJsonObject);
@@ -1167,14 +1475,14 @@ public class BPMNFileProcessing {
             InlineTaskHandler inlineTaskHandler = new InlineTaskHandler();
             JSONObject inlineTaskJson = inlineTaskHandler.createTask(element.getId(), taskDetails);
             jsonArray.put(inlineTaskJson);
-            BoundaryEventUtil.createBoundaryEvent(
+            createBoundaryEvent(
                 element, jsonArray, addedElementChecking, folderPath, messageFlows, timeZone);
             break;
           case "task":
-            if (!HelperUtil.containsElementReference(jsonArray, element.getId())) {
+            if (!containsElementReference(jsonArray, element.getId())) {
               jsonArray.put(Task.createTask(element.getId(), element.getName()));
             }
-            BoundaryEventUtil.createBoundaryEvent(
+            createBoundaryEvent(
                 element, jsonArray, addedElementChecking, folderPath, messageFlows, timeZone);
             break;
 
@@ -1189,9 +1497,20 @@ public class BPMNFileProcessing {
               JSONObject forkJsonObject = Fork.createFork(element.getId(), element.getName());
               JSONArray forkTasksArray = new JSONArray();
               List<BPMNElement> outgoingElements = element.getOutgoingElements();
+              int conditionCounter = 1;
               for (BPMNElement outgoing : outgoingElements) {
                 if (outgoing.getCondition() == null || outgoing.getCondition().isEmpty()) {
-                  throw new CommonException("Condition branch name is required for gateways");
+                  outgoing.setCondition(CONDITION + conditionCounter++);
+                  if (element.getType().equals("inclusiveGateway")) {
+                    // logger.info(CONDITION_BRANCH_MISSING_INCLUSIVE + "{}", element.getId());
+                    // errorMessageArrayCreateJSONData.add(CONDITION_BRANCH_MISSING_INCLUSIVE +
+                    // element.getId());
+                    throw new CommonException(CONDITION_BRANCH_MISSING_INCLUSIVE + element.getId());
+                  } else {
+                    //   logger.info(CONDITION_BRANCH_MISSING_COMPLEX + "{}", element.getId());
+                    throw new CommonException(
+                        (CONDITION_BRANCH_MISSING_COMPLEX + "{}" + element.getId()));
+                  }
                 }
                 JSONObject switchCaseJsonObject = SwitchCase.createSwitchCase(outgoing.getId(), "");
                 GatewaysDTO gatewaysDTO =
@@ -1203,14 +1522,14 @@ public class BPMNFileProcessing {
                         values,
                         messageFlows,
                         false);
-
+                errorMessageArrayCreateJSONData.addAll(gatewaysDTO.getErrorCases());
                 if (element.getType().equals("inclusiveGateway")) {
                   switchCaseJsonObject
-                      .getJSONObject("decisionCases")
+                      .getJSONObject(DECISION_CASES)
                       .put(outgoing.getCondition(), gatewaysDTO.getJsonArray());
                 } else {
                   switchCaseJsonObject
-                      .getJSONObject("decisionCases")
+                      .getJSONObject(DECISION_CASES)
                       .put(outgoing.getName(), gatewaysDTO.getJsonArray());
                 }
                 joinRefs.add(gatewaysDTO.getLastRef());
@@ -1219,12 +1538,12 @@ public class BPMNFileProcessing {
                 lastGatewayElement = gatewaysDTO.getLastGatewayId();
                 if (doWhileFlag) {
                   switchCaseJsonObject
-                      .getJSONObject("inputParameters")
+                      .getJSONObject(INPUT_PARAMETERS)
                       .put("switchCaseValue", "${workflow.variables.condition}");
                 }
                 forkTasksArray.put(switchTaskArray);
               }
-              forkJsonObject.put("forkTasks", forkTasksArray);
+              forkJsonObject.put(FORK_TASKS, forkTasksArray);
               if (doWhileJsonObjecteinclusive != null) {
                 doWhileJsonObjecteinclusive.put(
                     "loopOver",
@@ -1233,7 +1552,7 @@ public class BPMNFileProcessing {
                         .put(Join.createJoin(lastGatewayElement, joinRefs)));
                 String taskReferenceName = lastTaskRefName(jsonArray);
                 JSONObject variables = new JSONObject();
-                variables.put("condition", "${" + taskReferenceName + ".output}");
+                variables.put(CONDITION, "${" + taskReferenceName + ".output}");
                 JSONObject setVariableTaskExclusiveGateway =
                     ServiceTask.createSetVariableTask(
                         "Set_Variables_" + element.getName(), variables);
@@ -1282,12 +1601,12 @@ public class BPMNFileProcessing {
             break;
           case "subProcess", "transaction":
             jsonArray.put(SubProcess.createSubProcess(element.getId(), element.getName()));
-            BoundaryEventUtil.createBoundaryEvent(
+            createBoundaryEvent(
                 element, jsonArray, addedElementChecking, folderPath, messageFlows, timeZone);
             break;
           case "callActivity":
             jsonArray.put(SubProcess.createCallActivity(element.getId(), element.getName()));
-            BoundaryEventUtil.createBoundaryEvent(
+            createBoundaryEvent(
                 element, jsonArray, addedElementChecking, folderPath, messageFlows, timeZone);
             break;
           case "exclusiveGateway":
@@ -1300,11 +1619,15 @@ public class BPMNFileProcessing {
               List<BPMNElement> outgoingElements = element.getOutgoingElements();
               JSONObject switchCaseJsonObject =
                   SwitchCase.createSwitchCase(element.getId(), element.getName());
-
+              int conditionCounter = 1;
               for (BPMNElement outgoing : outgoingElements) {
                 if (!element.isGatewayDefaultFlag()) {
                   if (outgoing.getCondition() == null || outgoing.getCondition().isEmpty()) {
-                    throw new CommonException("Condition branch name is required for gateways");
+                    //  logger.info(CONDITION_BRANCH_MISSING_EXCLUSIVE + " {}", element.getId());
+                    //    errorMessageArrayCreateJSONData.add(CONDITION_BRANCH_MISSING_EXCLUSIVE +
+                    // element.getId());
+                    outgoing.setCondition(CONDITION + conditionCounter++);
+                    throw new CommonException(CONDITION_BRANCH_MISSING_EXCLUSIVE + element.getId());
                   }
                   GatewaysDTO gatewaysDTO =
                       SubProcessService.countTasksInPath(
@@ -1316,8 +1639,9 @@ public class BPMNFileProcessing {
                           messageFlows,
                           false);
                   switchCaseJsonObject
-                      .getJSONObject("decisionCases")
+                      .getJSONObject(DECISION_CASES)
                       .put(outgoing.getCondition(), gatewaysDTO.getJsonArray());
+                  errorMessageArrayCreateJSONData.addAll(gatewaysDTO.getErrorCases());
                 } else {
                   if (outgoing.getCondition() != null) {
                     GatewaysDTO gatewaysDTO =
@@ -1330,8 +1654,9 @@ public class BPMNFileProcessing {
                             messageFlows,
                             false);
                     switchCaseJsonObject
-                        .getJSONObject("decisionCases")
+                        .getJSONObject(DECISION_CASES)
                         .put(outgoing.getCondition(), gatewaysDTO.getJsonArray());
+                    errorMessageArrayCreateJSONData.addAll(gatewaysDTO.getErrorCases());
                   } else {
                     GatewaysDTO gatewaysDTO =
                         SubProcessService.countTasksInPath(
@@ -1344,6 +1669,7 @@ public class BPMNFileProcessing {
                             false);
                     JSONArray defaultJsonArray = new JSONArray(gatewaysDTO.getJsonArray());
                     switchCaseJsonObject.getJSONArray("defaultCase").putAll(defaultJsonArray);
+                    errorMessageArrayCreateJSONData.addAll(gatewaysDTO.getErrorCases());
                   }
                 }
               }
@@ -1352,12 +1678,12 @@ public class BPMNFileProcessing {
                     "loopOver", new JSONArray().put(switchCaseJsonObject));
                 String taskReferenceName = lastTaskRefName(jsonArray);
                 JSONObject variables = new JSONObject();
-                variables.put("condition", "${" + taskReferenceName + ".output}");
+                variables.put(CONDITION, "${" + taskReferenceName + ".output}");
                 JSONObject setVariableTaskExclusiveGateway =
                     ServiceTask.createSetVariableTask(
                         "Set_Variables_" + element.getName(), variables);
                 switchCaseJsonObject
-                    .getJSONObject("inputParameters")
+                    .getJSONObject(INPUT_PARAMETERS)
                     .put("switchCaseValue", "${workflow.variables.condition}");
                 jsonArray.put(setVariableTaskExclusiveGateway);
                 jsonArray.put(doWhileJsonObjectexclusive);
@@ -1403,7 +1729,7 @@ public class BPMNFileProcessing {
             break;
 
           case "serviceTask":
-            if (!HelperUtil.containsElementReference(jsonArray, element.getId())) {
+            if (!containsElementReference(jsonArray, element.getId())) {
               if (!element.getVariables().isEmpty()) {
                 JSONObject variablesJson = new JSONObject(element.getVariables());
                 jsonArray.put(ServiceTask.createSetVariableTask(element.getId(), variablesJson));
@@ -1418,18 +1744,18 @@ public class BPMNFileProcessing {
                 jsonArray.put(Task.createTask(element.getId(), element.getName()));
               }
             }
-            BoundaryEventUtil.createBoundaryEvent(
+            createBoundaryEvent(
                 element, jsonArray, addedElementChecking, folderPath, messageFlows, timeZone);
             break;
           case "userTask", "manualTask":
             HumanTaskHandler userTaskHandler = new HumanTaskHandler();
             Map<String, Object> taskDetails1 = new HashMap<>();
             taskDetails1.put("TaskName", element.getName());
-            if (!HelperUtil.containsElementReference(jsonArray, element.getId())) {
+            if (!containsElementReference(jsonArray, element.getId())) {
               JSONObject userTask = userTaskHandler.createTask(element.getId(), taskDetails1);
               jsonArray.put(userTask);
             }
-            BoundaryEventUtil.createBoundaryEvent(
+            createBoundaryEvent(
                 element, jsonArray, addedElementChecking, folderPath, messageFlows, timeZone);
             break;
 
@@ -1448,24 +1774,20 @@ public class BPMNFileProcessing {
                         messageFlows,
                         false);
                 switchCaseJsonObject
-                    .getJSONObject("decisionCases")
+                    .getJSONObject(DECISION_CASES)
                     .put("failed", gatewaysDTO.getJsonArray());
+                errorMessageArrayCreateJSONData.addAll(gatewaysDTO.getErrorCases());
               }
               jsonArray.put(switchCaseJsonObject);
             } else if (element.getSubType().equals("timerEventDefinition")) {
               if (element.isInterruptingFlag()) {
                 // interrupting
                 String taskName =
-                    BoundaryEventUtil.getNameByTaskReferenceName(
-                        jsonArray, element.getCondition() + "_ref");
-                JSONObject tasDefinition =
-                    BoundaryEventUtil.createTasDefinition(taskName, element.getScript());
+                    getNameByTaskReferenceName(jsonArray, element.getCondition() + "_ref");
+                JSONObject tasDefinition = createTasDefinition(taskName, element.getScript());
                 String outputFilePath = "TaskDefinition.json";
-                for (BPMNElement task : element.getOutgoingElements()) {
-                  // Extract the ID from the attached task
-                  String attachedTaskId = task.getId();
-                  removeId.add(attachedTaskId);
-                }
+                collectTaskIds(element, removeId);
+
                 try {
                   Path file1 = folderPath.resolve(outputFilePath);
                   Files.write(file1, tasDefinition.toString(2).getBytes());
@@ -1482,12 +1804,12 @@ public class BPMNFileProcessing {
                     element.getName(),
                     element.getHttpTasks().get("url"),
                     element.getHttpTasks().get("method")));
-            BoundaryEventUtil.createBoundaryEvent(
+            createBoundaryEvent(
                 element, jsonArray, addedElementChecking, folderPath, messageFlows, timeZone);
             break;
           case "receiveTask":
             jsonArray.put(Task.createWaitTask(element.getId(), element.getName()));
-            BoundaryEventUtil.createBoundaryEvent(
+            createBoundaryEvent(
                 element, jsonArray, addedElementChecking, folderPath, messageFlows, timeZone);
             break;
           case "intermediateCatchEvent":
@@ -1539,16 +1861,23 @@ public class BPMNFileProcessing {
             break;
           case "eventBasedGateway":
             if (element.getSubType().equals("fork")) {
+              JSONObject doWhileJsonObjectexclusive = null;
+              if (doWhileFlag) {
+                doWhileJsonObjectexclusive =
+                    DoWhile.createDoWhile(element.getId(), "DoWhile_" + element.getName());
+              }
               List<BPMNElement> outgoingElements = element.getOutgoingElements();
               String inputValue = "${wait_" + element.getId() + "_ref.input.eventType}";
               JSONObject switchCaseJsonObject =
                   SwitchCase.createEventBaseGatewaySwitchCase(
                       element.getId(), element.getName(), inputValue);
-              JSONObject waitTaskJson = createWaitTaskWithInputParameter(element.getId());
-              JSONObject eventTaskJson = createEmptyEventTask(element.getId());
+              JSONObject waitTaskJson = Task.createWaitTaskWithInputParameter(element.getId());
+              JSONObject eventTaskJson = EmptyEventTask.createEmptyEventTask(element.getId());
               for (BPMNElement outgoing : outgoingElements) {
                 if (outgoing.getSubType() == null || outgoing.getSubType().isEmpty()) {
-                  throw new UnsupportedEventBasedTaskException(UNSUPPORTED_TASK_TO_GATEWAY);
+                  logger.info(UNSUPPORTED_TASK_TO_GATEWAY, element.getId());
+                  throw new UnsupportedEventBasedTaskException(
+                      (UNSUPPORTED_TASK_TO_GATEWAY + element.getId()));
                 }
                 GatewaysDTO gatewaysDTO =
                     SubProcessService.countTasksInPath(
@@ -1560,14 +1889,33 @@ public class BPMNFileProcessing {
                         messageFlows,
                         false);
                 switchCaseJsonObject
-                    .getJSONObject("decisionCases")
+                    .getJSONObject(DECISION_CASES)
                     .put(
                         outgoing.getSubType() + "_" + outgoing.getName(),
                         gatewaysDTO.getJsonArray());
+                errorMessageArrayCreateJSONData.addAll(gatewaysDTO.getErrorCases());
               }
-              jsonArray.put(eventTaskJson);
-              jsonArray.put(waitTaskJson);
-              jsonArray.put(switchCaseJsonObject);
+              if (doWhileJsonObjectexclusive != null) {
+                doWhileJsonObjectexclusive.put(
+                    "loopOver", new JSONArray().put(switchCaseJsonObject));
+                String taskReferenceName = lastTaskRefName(jsonArray);
+                JSONObject variables = new JSONObject();
+                variables.put(CONDITION, "${" + taskReferenceName + ".output}");
+                JSONObject setVariableTaskExclusiveGateway =
+                    ServiceTask.createSetVariableTask(
+                        "Set_Variables_" + element.getName(), variables);
+                switchCaseJsonObject
+                    .getJSONObject(INPUT_PARAMETERS)
+                    .put("switchCaseValue", "${workflow.variables.condition}");
+                jsonArray.put(setVariableTaskExclusiveGateway);
+                jsonArray.put(eventTaskJson);
+                jsonArray.put(waitTaskJson);
+                jsonArray.put(doWhileJsonObjectexclusive);
+              } else {
+                jsonArray.put(eventTaskJson);
+                jsonArray.put(waitTaskJson);
+                jsonArray.put(switchCaseJsonObject);
+              }
               List<BPMNElement> bpmnElements = values.get(element.getId());
               int singleJoin = 0;
               final String joinGatewayId = lastGatewayElement;
@@ -1612,9 +1960,12 @@ public class BPMNFileProcessing {
       l++;
     }
     if (!removeId.isEmpty()) {
-      return filterTasksById(jsonArray, removeId);
+      createJSONElement.setJsonArray(filterTasksById(jsonArray, removeId));
+      return createJSONElement;
     }
-    return jsonArray;
+    createJSONElement.setErrorFromCreateJSONElements(errorMessageArrayCreateJSONData);
+    createJSONElement.setJsonArray(jsonArray);
+    return createJSONElement;
   }
 
   public static String lastTaskRefName(JSONArray jsonArray) {

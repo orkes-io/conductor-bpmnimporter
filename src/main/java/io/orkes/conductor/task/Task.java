@@ -12,18 +12,33 @@ public class Task {
   }
 
   public static JSONObject createHttpTask(String id, String name, String url, String method) {
-    return new JSONObject()
-        .put("name", name)
-        .put("taskReferenceName", "http_ref_" + id)
-        .put("type", "HTTP")
-        .put(
-            "inputParameters",
-            new JSONObject()
-                .put("uri", url)
-                .put("method", method)
-                .put("accept", "application/json")
-                .put("contentType", "application/json")
-                .put("encode", true));
+    if (url == null && method == null) {
+      return new JSONObject()
+          .put("name", name)
+          .put("taskReferenceName", "http_ref_" + id)
+          .put("type", "HTTP")
+          .put(
+              "inputParameters",
+              new JSONObject()
+                  .put("uri", "https://sample.com/api")
+                  .put("method", "GET")
+                  .put("accept", "application/json")
+                  .put("contentType", "application/json")
+                  .put("encode", true));
+    } else {
+      return new JSONObject()
+          .put("name", name)
+          .put("taskReferenceName", "http_ref_" + id)
+          .put("type", "HTTP")
+          .put(
+              "inputParameters",
+              new JSONObject()
+                  .put("uri", url)
+                  .put("method", method)
+                  .put("accept", "application/json")
+                  .put("contentType", "application/json")
+                  .put("encode", true));
+    }
   }
 
   public static JSONObject createWaitTask(String id, String name) {

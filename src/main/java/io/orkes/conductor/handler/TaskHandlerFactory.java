@@ -3,7 +3,15 @@ package io.orkes.conductor.handler;
 import java.util.HashMap;
 import java.util.Map;
 
-import io.orkes.conductor.handler.tasks.*;
+import io.orkes.conductor.handler.tasks.BusinessTaskHandler;
+import io.orkes.conductor.handler.tasks.ExclusiveGatewayHandler;
+import io.orkes.conductor.handler.tasks.HumanTaskHandler;
+import io.orkes.conductor.handler.tasks.InlineTaskHandler;
+import io.orkes.conductor.handler.tasks.ManualTaskHandler;
+import io.orkes.conductor.handler.tasks.RecieveTaskHandler;
+import io.orkes.conductor.handler.tasks.SendTaskHandler;
+import io.orkes.conductor.handler.tasks.ServiceTaskHandler;
+import io.orkes.conductor.handler.tasks.SimpleTaskHanlder;
 
 public class TaskHandlerFactory {
   private static final Map<String, TaskHandler> taskHandlers = new HashMap<>();
