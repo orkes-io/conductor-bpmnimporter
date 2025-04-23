@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-      - merge_latest_bpmn_converter
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
