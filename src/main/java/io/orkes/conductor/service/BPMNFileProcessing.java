@@ -100,6 +100,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -182,6 +183,59 @@ public class BPMNFileProcessing {
     this.timeZone = timeZone;
   }
 
+  /**
+   * Environment variable / system property that, when set to {@code true}, turns OFF the XXE
+   * hardening and restores the legacy permissive parser (external DTDs and entities resolved). It
+   * is read from the environment variable {@value #EXTERNAL_ENTITIES_ALLOWED_ENV} first, falling
+   * back to the system property {@value #EXTERNAL_ENTITIES_ALLOWED_PROPERTY}. Defaults to {@code
+   * false} (hardened). Only enable it in a fully trusted, isolated environment that genuinely needs
+   * external entity resolution.
+   */
+  static final String EXTERNAL_ENTITIES_ALLOWED_ENV = "CONDUCTOR_BPMN_EXTERNAL_ENTITIES_ALLOWED";
+
+  static final String EXTERNAL_ENTITIES_ALLOWED_PROPERTY = "conductor.bpmn.externalEntitiesAllowed";
+
+  private static boolean externalEntitiesAllowed() {
+    String value = System.getenv(EXTERNAL_ENTITIES_ALLOWED_ENV);
+    if (value == null) {
+      value = System.getProperty(EXTERNAL_ENTITIES_ALLOWED_PROPERTY);
+    }
+    return Boolean.parseBoolean(value);
+  }
+
+  /**
+   * Builds the {@link DocumentBuilderFactory} used to parse imported BPMN. By default it is
+   * hardened against XML External Entity (XXE) attacks (CWE-611): DOCTYPE declarations are rejected
+   * outright and external DTDs, general entities and parameter entities are disabled, which
+   * prevents attacker-supplied BPMN XML from reading local files (e.g. service-account / IRSA
+   * tokens) or reaching internal endpoints such as the cloud instance-metadata service through the
+   * importer's parser. BPMN documents never legitimately contain a DOCTYPE, so this does not affect
+   * valid imports. Setting {@value #EXTERNAL_ENTITIES_ALLOWED_ENV} to {@code true} restores the
+   * legacy permissive behaviour.
+   */
+  private static DocumentBuilderFactory newDocumentBuilderFactory()
+      throws ParserConfigurationException {
+    DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+    if (externalEntitiesAllowed()) {
+      logger.warn(
+          "XXE protection for the BPMN importer is DISABLED because {} is set to true. External "
+              + "XML entities will be resolved, exposing the importer to XXE attacks (CWE-611). Do "
+              + "not enable this in shared or internet-facing deployments.",
+          EXTERNAL_ENTITIES_ALLOWED_ENV);
+      return factory;
+    }
+    // The single most important setting: any DOCTYPE makes the parse fail fast, which blocks all
+    // entity-based XXE. The remaining settings are defense in depth.
+    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+    factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+    factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+    factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+    factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+    factory.setXIncludeAware(false);
+    factory.setExpandEntityReferences(false);
+    return factory;
+  }
+
   public List<Map<String, Object>> parseBpmnFile(
       String bpmnFile, String originalFileName, String tempDirectory)
       throws ParserConfigurationException, IOException, SAXException {
@@ -195,9 +249,10 @@ public class BPMNFileProcessing {
     Path folderPath = Paths.get(tempDirectory, originalFileName);
 
     String bpmnXML = new String(bpmnFile.getBytes(), StandardCharsets.UTF_8);
-    DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+    DocumentBuilderFactory factory = newDocumentBuilderFactory();
     DocumentBuilder builder = factory.newDocumentBuilder();
-    Document doc = builder.parse(new ByteArrayInputStream(bpmnXML.getBytes()));
+    Document doc =
+        builder.parse(new ByteArrayInputStream(bpmnXML.getBytes(StandardCharsets.UTF_8)));
     NodeList elements = doc.getElementsByTagName("*");
     //        String originalFileName = bpmnFile.getOriginalFilename();
     Set<String> unsupportedTasks = new HashSet<>();
